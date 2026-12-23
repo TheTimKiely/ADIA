@@ -1,0 +1,68 @@
+schema_version: "1.0"
+workflow:
+  id: reviewed-increment
+  name: Reviewed increment delivery
+  version: "1.0.0"
+  description: Implement one approved increment, verify, independently review, and propose learning.
+
+inputs:
+  feature:
+    type: string
+    required: true
+    prompt: "Exact repository-relative feature directory (under specs/)"
+  increment:
+    type: string
+    required: true
+    prompt: "Approved increment ID from design/delivery-plan.md"
+  builder:
+    type: string
+    default: junie
+    enum: [junie, claude, codex]
+  reviewer:
+    type: string
+    default: codex
+    enum: [codex, claude, junie]
+steps:
+  - id: check-verification-config
+    type: shell
+    strict: true
+    run: python tools/ssw_verify.py --check-config
+  - id: approve-scope
+    type: gate
+    message: "Review {{ inputs.feature }}/spec.md, plan.md, tasks.md, design/review.md, design/delivery-plan.md, the actual verification commands and worktree. Authorize only increment {{ inputs.increment }}?"
+    options: [approve, reject]
+    on_reject: abort
+  - id: implement
+    type: prompt
+    integration: "{{ inputs.builder }}"
+    timeout: 1800
+    prompt: |
+      Authorized feature directory: {{ inputs.feature }}
+      Authorized increment: {{ inputs.increment }}
+      Read .agents/skills/implement-increment/SKILL.md and follow it. Use the exact feature directory supplied, checking that it is inside specs/. The automated scope gate has authorized only this increment. If the plan or authority is missing, conflicting or materially changed, stop and report the issue. Do not implement unrelated tasks or silently alter verification configuration. Do not commit, push, merge or deploy. Report actual evidence and leave changes in this checkout.
+  - id: verify
+    type: shell
+    strict: true
+    run: python tools/ssw_verify.py
+    timeout: 1800
+  - id: review
+    type: prompt
+    integration: "{{ inputs.reviewer }}"
+    timeout: 1200
+    prompt: |
+      Independently review feature {{ inputs.feature }}, increment {{ inputs.increment }}. Read and follow .agents/skills/review-increment/SKILL.md. The preceding configured verification command succeeded, but verify requirement coverage and inspect the actual diff. Read-only review. Report blocking findings clearly; do not approve yourself, edit files, or run implementation.
+  - id: accept-increment
+    type: gate
+    message: "Inspect the diff, verification logs, independent review, and requirement evidence. Confirm that increment {{ inputs.increment }} is complete and free of unresolved blocking findings before capture. Reject if remediation is needed."
+    options: [approve, reject]
+    on_reject: abort
+  - id: capture-learning
+    type: prompt
+    integration: "{{ inputs.builder }}"
+    timeout: 600
+    prompt: |
+      Capture only reusable verified lessons and proposed guidance from feature {{ inputs.feature }}, increment {{ inputs.increment }}. Read .agents/skills/capture-learning/SKILL.md. Use the feature's learning file or shared inbox. The acceptance gate does not approve any proposed standards. Do not change source code or authoritative guidance. Report proposals for the user.
+  - id: wiki-structure
+    type: shell
+    strict: true
+    run: python tools/ssw_wiki_lint.py

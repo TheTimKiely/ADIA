@@ -1,0 +1,7 @@
+{
+  "commands": [
+    {"name": "Unit and integration tests", "argv": ["{python}", "-m", "pytest"], "timeout_seconds": 600},
+    {"name": "Lint", "argv": ["{python}", "-m", "ruff", "check", "."], "timeout_seconds": 120},
+    {"name": "Type checks", "argv": ["{python}", "-m", "mypy", "src"], "timeout_seconds": 180}
+  ]
+}
